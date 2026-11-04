@@ -2,7 +2,7 @@
  *
  * micro_httpd/mini_httpd
  *
- * Copyright © 1999,2000 by Jef Poskanzer <jef@acme.com>.
+ * Copyright Â© 1999,2000 by Jef Poskanzer <jef@acme.com>.
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -1239,6 +1239,8 @@ static void add_listen_socket(const char *addr, int server_port, int do_ipv6, in
 #else
 #define HTTPD_FAMILY AF_INET
 #endif
+
+	memset(&sai_stor, 0, sizeof(sai_stor));
 
 	if (listeners.count >= HTTP_MAX_LISTENERS) {
 		logmsg(LOG_ERR, "number of listeners exceeded the max allowed (%d)", HTTP_MAX_LISTENERS);
