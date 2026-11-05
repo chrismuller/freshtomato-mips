@@ -599,12 +599,15 @@ static int invalid_mac(const char *mac)
 static int get_mac_from_mt0(unsigned long address)
 {
 	FILE *fp;
-	char m[6], s[18];
+	unsigned char m[6];
+	char s[18];
 
 	snprintf(s, sizeof(s), MTD_DEV(%dro), 0);
 	if ((fp = fopen(s, "rb"))) {
-		fseek(fp, address, SEEK_SET);
-		fread(m, sizeof(m), 1, fp);
+		if ((fseek(fp, address, SEEK_SET) != 0) || (fread(m, 1, sizeof(m), fp) != sizeof(m))) {
+			fclose(fp);
+			return -EIO;
+		}
 		fclose(fp);
 		snprintf(s, sizeof(s), "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
 
@@ -631,10 +634,18 @@ static int find_dir320_mac_addr(void)
 	snprintf(s, sizeof(s), MTD_DEV(%dro), part);
 
 	if ((fp = fopen(s, "rb"))) {
-		buffer = malloc(size);
-		memset(buffer, 0, size);
-		fread(buffer, size, 1, fp);
-		if (!memcmp(buffer, "RGCFG1", 6)) {
+		if ((size <= 0) || ((buffer = malloc((size_t)size)) == NULL)) {
+			fclose(fp);
+			goto out;
+		}
+
+		if (fread(buffer, 1, (size_t)size, fp) != (size_t)size) {
+			free(buffer);
+			fclose(fp);
+			goto out;
+		}
+
+		if ((size >= 6) && !memcmp(buffer, "RGCFG1", 6)) {
 			for (i = 6; i < size - 24; i++) {
 				if (!memcmp(buffer + i, "lanmac=", 7)) {
 					memcpy(s, buffer + i + 7, 17);
