@@ -58,6 +58,20 @@ typedef enum ovpn_type
  * early ACCEPT rules. No -j target is used intentionally: the account match
  * updates counters and packet evaluation continues.
  */
+static int ovpn_valid_ipv4_route(const char *route)
+{
+	char network[INET_ADDRSTRLEN], netmask[INET_ADDRSTRLEN], extra;
+	struct in_addr addr;
+
+	if (!route || strpbrk(route, "\r\n"))
+		return 0;
+
+	if (sscanf(route, "%15s %15s %c", network, netmask, &extra) != 2)
+		return 0;
+
+	return (inet_pton(AF_INET, network, &addr) == 1) && (inet_pton(AF_INET, netmask, &addr) == 1);
+}
+
 static void write_ovpn_cstats_rules(FILE *fp, const char *iface, const char *dir)
 {
 	struct in_addr ipaddr, netmask, network;
@@ -197,6 +211,14 @@ static void ovpn_setup_watchdog(ovpn_type_t type, const int unit)
 
 		val = getNVRAMVar("vpnc%d_tunchk", unit);
 		ipchk = (val && *val) ? val : nvram_safe_get("wan_checker");
+		{
+			struct in_addr addr;
+
+			if (inet_pton(AF_INET, ipchk, &addr) != 1) {
+				logmsg(LOG_WARNING, "%s: invalid tunnel check address '%s', using 1.0.0.1", __FUNCTION__, ipchk ? ipchk : "");
+				ipchk = "1.0.0.1";
+			}
+		}
 
 		if ((fp = fopen(buffer, "w"))) {
 			fprintf(fp, "#!/bin/sh\n"
@@ -435,7 +457,14 @@ void start_ovpn_client(int unit)
 			fprintf(fp, "remote-cert-tls server\n");
 
 		if ((nvi = atoi(getNVRAMVar("vpnc%d_tlsvername", unit))) > 0) {
-			fprintf(fp, "verify-x509-name \"%s\" ", getNVRAMVar("vpnc%d_cn", unit));
+			fprintf(fp, "verify-x509-name ");
+			if (f_write_quoted(fp, getNVRAMVar("vpnc%d_cn", unit), FWQUOTE_REJECT_CRLF) < 0) {
+				logmsg(LOG_ERR, "invalid verify-x509-name value");
+				fclose(fp);
+				stop_ovpn_client(unit);
+				return;
+			}
+			fprintf(fp, " ");
 			if (nvi == 2)
 				fprintf(fp, "name-prefix\n");
 			else if (nvi == 3)
@@ -506,6 +535,12 @@ void start_ovpn_client(int unit)
 			}
 		}
 		if (userauth) {
+			if (!str_is_single_line(getNVRAMVar("vpnc%d_username", unit)) || !str_is_single_line(getNVRAMVar("vpnc%d_password", unit))) {
+				logmsg(LOG_ERR, "invalid OpenVPN username or password");
+				stop_ovpn_client(unit);
+				return;
+			}
+
 			snprintf(buffer, BUF_SIZE, OVPN_DIR"/client%d/up", unit);
 			if (!(fp = fopen(buffer, "w"))) {
 				logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
@@ -957,8 +992,14 @@ void start_ovpn_server(int unit)
 						route = chp;
 						logmsg(LOG_DEBUG, "*** %s: CCD: Route: %s", __FUNCTION__, chp);
 						if (strlen(route) > 1) {
-							fprintf(ccd, "iroute %s\n", route);
-							fprintf(fp, "route %s\n", route);
+							if (!ovpn_valid_ipv4_route(route)) {
+								logmsg(LOG_WARNING, "OpenVPN server %d: ignoring invalid CCD route", unit);
+								route = NULL;
+							}
+							else {
+								fprintf(ccd, "iroute %s\n", route);
+								fprintf(fp, "route %s\n", route);
+							}
 						}
 
 						nvi -= strlen(chp) + 1;
@@ -997,8 +1038,15 @@ void start_ovpn_server(int unit)
 		}
 
 		if (atoi(getNVRAMVar("vpns%d_pdns", unit))) {
-			if (nvram_safe_get("wan_domain")[0] != '\0')
-				fprintf(fp, "push \"dhcp-option DOMAIN %s\"\n", nvram_safe_get("wan_domain"));
+			const char *wan_domain = nvram_safe_get("wan_domain");
+
+			if (wan_domain[0] != '\0') {
+				if (strpbrk(wan_domain, "\"\\\r\n")) {
+					logmsg(LOG_WARNING, "OpenVPN server %d: ignoring unsafe wan_domain", unit);
+				}
+				else
+					fprintf(fp, "push \"dhcp-option DOMAIN %s\"\n", wan_domain);
+			}
 			if ((nvram_safe_get("wan_wins")[0] != '\0' && strcmp(nvram_safe_get("wan_wins"), "0.0.0.0") != 0))
 				fprintf(fp, "push \"dhcp-option WINS %s\"\n", nvram_safe_get("wan_wins"));
 
