@@ -13,6 +13,7 @@
 
 #include <netinet/in.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <errno.h>
 #include <syslog.h>
 #include <net/if.h>
@@ -190,6 +191,9 @@ extern int using_dhcpc(char *prefix);
 extern void notice_set(const char *path, const char *format, ...);
 extern int wan_led(int mode);
 extern int wan_led_off(char *prefix);
+extern int get_default_wan_phy_port(void);
+extern int get_wan_phy_port(char *prefix);
+extern int wan_phy_link(char *prefix);
 extern int check_wanup(char *prefix);
 extern long check_wanup_time(char *prefix);
 extern const dns_list_t *get_dns(char *prefix);

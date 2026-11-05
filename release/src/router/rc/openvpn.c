@@ -58,6 +58,7 @@ typedef enum ovpn_type
  * early ACCEPT rules. No -j target is used intentionally: the account match
  * updates counters and packet evaluation continues.
  */
+#ifndef TCONFIG_OPTIMIZE_SIZE_MORE
 static int ovpn_valid_ipv4_route(const char *route)
 {
 	char network[INET_ADDRSTRLEN], netmask[INET_ADDRSTRLEN], extra;
@@ -71,6 +72,7 @@ static int ovpn_valid_ipv4_route(const char *route)
 
 	return (inet_pton(AF_INET, network, &addr) == 1) && (inet_pton(AF_INET, netmask, &addr) == 1);
 }
+#endif
 
 static void write_ovpn_cstats_rules(FILE *fp, const char *iface, const char *dir)
 {
@@ -497,41 +499,32 @@ void start_ovpn_client(int unit)
 		snprintf(buffer, BUF_SIZE, "vpnc%d_ca", unit);
 		if (!nvram_is_empty(buffer)) {
 			snprintf(buffer, BUF_SIZE, OVPN_DIR"/client%d/ca.crt", unit);
-			if (!(fp = fopen(buffer, "w"))) {
-				logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+			if (f_write_string(buffer, getNVRAMVar("vpnc%d_ca", unit), FW_CREATE, 0600) < 0) {
+				logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 				stop_ovpn_client(unit);
 				return;
 			}
-			chmod(buffer, (S_IRUSR | S_IWUSR));
-			fprintf(fp, "%s", getNVRAMVar("vpnc%d_ca", unit));
-			fclose(fp);
 		}
 
 		if (!useronly) {
 			snprintf(buffer, BUF_SIZE, "vpnc%d_key", unit);
 			if (!nvram_is_empty(buffer)) {
 				snprintf(buffer, BUF_SIZE, OVPN_DIR"/client%d/client.key", unit);
-				if (!(fp = fopen(buffer, "w"))) {
-					logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+				if (f_write_string(buffer, getNVRAMVar("vpnc%d_key", unit), FW_CREATE, 0600) < 0) {
+					logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 					stop_ovpn_client(unit);
 					return;
 				}
-				chmod(buffer, (S_IRUSR | S_IWUSR));
-				fprintf(fp, "%s", getNVRAMVar("vpnc%d_key", unit));
-				fclose(fp);
 			}
 
 			snprintf(buffer, BUF_SIZE, "vpnc%d_crt", unit);
 			if (!nvram_is_empty(buffer)) {
 				snprintf(buffer, BUF_SIZE, OVPN_DIR"/client%d/client.crt", unit);
-				if (!(fp = fopen(buffer, "w"))) {
-					logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+				if (f_write_string(buffer, getNVRAMVar("vpnc%d_crt", unit), FW_CREATE, 0600) < 0) {
+					logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 					stop_ovpn_client(unit);
 					return;
 				}
-				chmod(buffer, (S_IRUSR | S_IWUSR));
-				fprintf(fp, "%s", getNVRAMVar("vpnc%d_crt", unit));
-				fclose(fp);
 			}
 		}
 		if (userauth) {
@@ -558,14 +551,11 @@ void start_ovpn_client(int unit)
 		snprintf(buffer, BUF_SIZE, "vpnc%d_static", unit);
 		if (!nvram_is_empty(buffer)) {
 			snprintf(buffer, BUF_SIZE, OVPN_DIR"/client%d/static.key", unit);
-			if (!(fp = fopen(buffer, "w"))) {
-				logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+			if (f_write_string(buffer, getNVRAMVar("vpnc%d_static", unit), FW_CREATE, 0600) < 0) {
+				logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 				stop_ovpn_client(unit);
 				return;
 			}
-			chmod(buffer, (S_IRUSR | S_IWUSR));
-			fprintf(fp, "%s", getNVRAMVar("vpnc%d_static", unit));
-			fclose(fp);
 		}
 	}
 
@@ -1135,66 +1125,51 @@ void start_ovpn_server(int unit)
 		snprintf(buffer, BUF_SIZE, "vpns%d_ca", unit);
 		if (!nvram_is_empty(buffer)) {
 			snprintf(buffer, BUF_SIZE, OVPN_DIR"/server%d/ca.crt", unit);
-			if (!(fp = fopen(buffer, "w"))) {
-				logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+			if (f_write_string(buffer, getNVRAMVar("vpns%d_ca", unit), FW_CREATE, 0600) < 0) {
+				logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 				stop_ovpn_server(unit);
 				return;
 			}
-			chmod(buffer, (S_IRUSR | S_IWUSR));
-			fprintf(fp, "%s", getNVRAMVar("vpns%d_ca", unit));
-			fclose(fp);
 		}
 
 		snprintf(buffer, BUF_SIZE, "vpns%d_key", unit);
 		if (!nvram_is_empty(buffer)) {
 			snprintf(buffer, BUF_SIZE, OVPN_DIR"/server%d/server.key", unit);
-			if (!(fp = fopen(buffer, "w"))) {
-				logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+			if (f_write_string(buffer, getNVRAMVar("vpns%d_key", unit), FW_CREATE, 0600) < 0) {
+				logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 				stop_ovpn_server(unit);
 				return;
 			}
-			chmod(buffer, (S_IRUSR | S_IWUSR));
-			fprintf(fp, "%s", getNVRAMVar("vpns%d_key", unit));
-			fclose(fp);
 		}
 
 		snprintf(buffer, BUF_SIZE, "vpns%d_crt", unit);
 		if (!nvram_is_empty(buffer)) {
 			snprintf(buffer, BUF_SIZE, OVPN_DIR"/server%d/server.crt", unit);
-			if (!(fp = fopen(buffer, "w"))) {
-				logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+			if (f_write_string(buffer, getNVRAMVar("vpns%d_crt", unit), FW_CREATE, 0600) < 0) {
+				logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 				stop_ovpn_server(unit);
 				return;
 			}
-			chmod(buffer, (S_IRUSR | S_IWUSR));
-			fprintf(fp, "%s", getNVRAMVar("vpns%d_crt", unit));
-			fclose(fp);
 		}
 
 		snprintf(buffer, BUF_SIZE, "vpns%d_crl", unit);
 		if (!nvram_is_empty(buffer)) {
 			snprintf(buffer, BUF_SIZE, OVPN_DIR"/server%d/crl.pem", unit);
-			if (!(fp = fopen(buffer, "w"))) {
-				logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+			if (f_write_string(buffer, getNVRAMVar("vpns%d_crl", unit), FW_CREATE, 0600) < 0) {
+				logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 				stop_ovpn_server(unit);
 				return;
 			}
-			chmod(buffer, (S_IRUSR | S_IWUSR));
-			fprintf(fp, "%s", getNVRAMVar("vpns%d_crl", unit));
-			fclose(fp);
 		}
 
 		snprintf(buffer, BUF_SIZE, "vpns%d_dh", unit);
 		if (!nvram_is_empty(buffer)) {
 			snprintf(buffer, BUF_SIZE, OVPN_DIR"/server%d/dh.pem", unit);
-			if (!(fp = fopen(buffer, "w"))) {
-				logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+			if (f_write_string(buffer, getNVRAMVar("vpns%d_dh", unit), FW_CREATE, 0600) < 0) {
+				logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 				stop_ovpn_server(unit);
 				return;
 			}
-			chmod(buffer, (S_IRUSR | S_IWUSR));
-			fprintf(fp, "%s", getNVRAMVar("vpns%d_dh", unit));
-			fclose(fp);
 		}
 	}
 #endif
@@ -1202,14 +1177,11 @@ void start_ovpn_server(int unit)
 		snprintf(buffer, BUF_SIZE, "vpns%d_static", unit);
 		if (!nvram_is_empty(buffer)) {
 			snprintf(buffer, BUF_SIZE, OVPN_DIR"/server%d/static.key", unit);
-			if (!(fp = fopen(buffer, "w"))) {
-				logmsg(LOG_ERR, "failed to create %s: (%s)", buffer, strerror(errno));
+			if (f_write_string(buffer, getNVRAMVar("vpns%d_static", unit), FW_CREATE, 0600) < 0) {
+				logmsg(LOG_ERR, "failed to write %s: (%s)", buffer, strerror(errno));
 				stop_ovpn_server(unit);
 				return;
 			}
-			chmod(buffer, (S_IRUSR | S_IWUSR));
-			fprintf(fp, "%s", getNVRAMVar("vpns%d_static", unit));
-			fclose(fp);
 		}
 	}
 
