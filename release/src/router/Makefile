@@ -1682,7 +1682,7 @@ pppd/Makefile:
 			--enable-microsoft-extensions --enable-plugins \
 			--disable-openssl-engine --without-openssl \
 			--disable-eaptls --disable-peap --disable-systemd \
-			--without-pam --without-pcap --without-srp --without-atm \
+			--without-pam --without-pcap \
 			--disable-cbcp --disable-mslanman \
 			$(if $(TCONFIG_OPTIMIZE_SIZE_MORE),--disable-multilink,--enable-multilink) \
 			$(if $(TCONFIG_IPV6),--enable-ipv6cp,--disable-ipv6cp)
@@ -1876,15 +1876,16 @@ zlib-clean:
 sqlite/Makefile:
 	cd sqlite && \
 		CFLAGS="-Os $(EXTRACFLAGS) -fPIC $(GCC_CMODE) -DHAVE_ISNAN -ffunction-sections -fdata-sections -I$(TOP)/zlib/staged/usr/include" \
-		LDFLAGS="-Wl,--gc-sections -L$(TOP)/zlib/staged/usr/lib" \
+		LDFLAGS="-Wl,--gc-sections -L$(TOP)/zlib/staged/usr/lib -lm" \
 		$(CONFIGURE) --prefix=/usr --enable-shared --disable-static --enable-threadsafe \
 			--disable-editline --disable-readline --disable-session --disable-fts3 \
-			--disable-fts4 --disable-fts5 --disable-rtree --soname=legacy
+			--disable-fts4 --disable-fts5 --disable-rtree --soname=legacy \
+			--disable-load-extension --disable-math
 
 sqlite: sqlite/Makefile
 	@$(SEP)
-	@$(MAKE) -C $@ all $(PARALLEL_BUILD)
-	@$(MAKE) -C $@ DESTDIR=$(TOP)/sqlite/staged install
+	@$(MAKE) -C $@ libsqlite3.so $(PARALLEL_BUILD)
+	@$(MAKE) -C $@ DESTDIR=$(TOP)/sqlite/staged install-dll install-headers install-pc
 
 sqlite-install:
 ifeq ($(or $(TCONFIG_NGINX),$(TCONFIG_MEDIA_SERVER)),y)
@@ -1949,7 +1950,6 @@ flac-clean:
 	$(call unpatch_files,flac)
 
 libjpeg-turbo/build/Makefile:
-	$(call patch_files,libjpeg-turbo)
 	@rm -rf libjpeg-turbo/build && rm -f libjpeg-turbo/jconfig.h && mkdir -p libjpeg-turbo/build
 	cd libjpeg-turbo/build && $(call CMAKE_CrossOptions, crosscompiled.cmake) && \
 		cmake -DCMAKE_TOOLCHAIN_FILE=crosscompiled.cmake \
@@ -1981,7 +1981,6 @@ libjpeg-turbo-clean:
 	@rm -rf libjpeg-turbo/build
 	@rm -rf libjpeg-turbo/staged
 	@rm -f libjpeg-turbo/jconfig.h
-	$(call unpatch_files,libjpeg-turbo)
 
 libexif/stamp-h1:
 	cd libexif && autoreconf -fsi && \
@@ -2763,6 +2762,12 @@ nginx/stamp-h1:
 			--with-http_v2_module \
 			--with-http_realip_module \
 			--without-http_upstream_zone_module \
+			--without-http_mirror_module \
+			--without-http_split_clients_module \
+			--without-http_empty_gif_module \
+			--without-http_browser_module \
+			--without-http_userid_module \
+			--without-http_memcached_module \
 			$(if $(TCONFIG_WOLFSSL),--with-wolfssl=$(TOP)/wolfssl/staged/usr,) \
 			$(if $(TCONFIG_BCMARM),,--with-libatomic=$(TOP)/libatomic_ops) \
 			$(if $(TCONFIG_IPV6),--with-ipv6,)
@@ -3080,6 +3085,7 @@ $(LIBCURL_TARGET)/stamp-h1:
 			--without-gnutls --without-libidn2 --without-libpsl $(if $(TCONFIG_BCMARM),,--disable-tls-srp) --without-ngtcp2 --without-nghttp3 --without-quiche --without-msh3 \
 			--without-brotli --without-nghttp2 --without-zstd --without-librtmp --disable-versioned-symbols --enable-symbol-hiding --disable-proxy --disable-ntlm \
 			--disable-ntlm-wb --disable-websockets --disable-alt-svc --disable-ares disable-libcurl-option --without-libgsasl --disable-docs --disable-dependency-tracking \
+			--disable-ipfs --disable-mqtt --disable-rtsp --disable-smb \
 			--without-ca-path $(if $(TCONFIG_STUBBY),--with-ca-bundle=/etc/ssl/certs/ca-certificates.crt)
 	@touch $@
 
@@ -3355,9 +3361,9 @@ lz4:
 		$(MAKE) LN_S="ln -sf" install DESTDIR=$(TOP)/lz4/staged
 
 lz4-install:
-	install -D lz4/lib/liblz4.so.1.10.0 $(INSTALLDIR)/lz4/usr/lib/liblz4.so.1.10.0
-	$(STRIP) $(INSTALLDIR)/lz4/usr/lib/liblz4.so.1.10.0
-	cd $(INSTALLDIR)/lz4/usr/lib && ln -sf liblz4.so.1.10.0 liblz4.so.1 && ln -sf liblz4.so.1.10.0 liblz4.so
+	install -D lz4/lib/liblz4.so.1.11.0 $(INSTALLDIR)/lz4/usr/lib/liblz4.so.1.11.0
+	$(STRIP) $(INSTALLDIR)/lz4/usr/lib/liblz4.so.1.11.0
+	cd $(INSTALLDIR)/lz4/usr/lib && ln -sf liblz4.so.1.11.0 liblz4.so.1 && ln -sf liblz4.so.1.11.0 liblz4.so
 
 lz4-clean:
 	-@$(MAKE) -C lz4 clean
@@ -3586,7 +3592,8 @@ tor/stamp-h1:
 			--with-openssl-dir=$(TOP)/$(OPENSSLDIR)/staged/usr --with-zlib-dir=$(TOP)/zlib/staged/usr \
 			--disable-asciidoc --disable-tool-name-check --disable-unittests --disable-lzma \
 			--disable-seccomp --disable-libscrypt --disable-zstd-advanced-apis \
-			--disable-manpage --disable-html-manual --disable-dependency-tracking --disable-zstd --disable-systemd
+			--disable-manpage --disable-html-manual --disable-dependency-tracking --disable-zstd --disable-systemd \
+			--disable-module-relay --disable-system-torrc
 	@touch $@
 
 tor: tor/stamp-h1
@@ -3799,7 +3806,7 @@ iperf/stamp-h1:
 		LIBS="-lgcc_s" \
 		ac_cv_func_clock_gettime="no" \
 		ac_cv_func_daemon="no" \
-		$(CONFIGURE) --prefix=/usr --disable-profiling --without-openssl --without-sctp
+		$(CONFIGURE) --prefix=/usr --disable-profiling --without-openssl --without-sctp --disable-shared --enable-static
 	@touch $@
 
 iperf: iperf/stamp-h1
@@ -3807,14 +3814,9 @@ iperf: iperf/stamp-h1
 	$(MAKE) -C iperf
 
 iperf-install:
-	install -D iperf/src/.libs/iperf3 $(INSTALLDIR)/iperf/usr/sbin/iperf
+	install -D iperf/src/iperf3 $(INSTALLDIR)/iperf/usr/sbin/iperf
 	install -d $(INSTALLDIR)/iperf/usr/lib/
-	install iperf/src/.libs/libiperf.so.0.0.0 $(INSTALLDIR)/iperf/usr/lib/libiperf.so.0.0.0
-	$(STRIP) $(INSTALLDIR)/iperf/usr/lib/libiperf.so.0.0.0
 	$(STRIP) $(INSTALLDIR)/iperf/usr/sbin/iperf
-	cd $(INSTALLDIR)/iperf/usr/lib/ && \
-		ln -sf libiperf.so.0.0.0 libiperf.so.0 && \
-		ln -sf libiperf.so.0.0.0 libiperf.so
 
 iperf-clean:
 	-@$(MAKE) -C iperf clean
@@ -3896,8 +3898,8 @@ expat: expat/static/Makefile expat/build/Makefile
 	@$(MAKE) -C expat/build DESTDIR=$(TOP)/expat/staged install
 
 expat-install:
-	install -D expat/build/libexpat.so.1.13.0 $(INSTALLDIR)/expat/usr/lib/libexpat.so.1.13.0
-	cd $(INSTALLDIR)/expat/usr/lib && $(STRIP) libexpat.so.1.13.0 && ln -sf libexpat.so.1.13.0 libexpat.so.1
+	install -D expat/build/libexpat.so.1.13.1 $(INSTALLDIR)/expat/usr/lib/libexpat.so.1.13.1
+	cd $(INSTALLDIR)/expat/usr/lib && $(STRIP) libexpat.so.1.13.1 && ln -sf libexpat.so.1.13.1 libexpat.so.1
 
 expat-clean:
 	@rm -rf expat/static
