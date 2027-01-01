@@ -365,6 +365,59 @@ void mwan_table_add(char *sPrefix)
 		mwan_eval(route_default_argv, __FUNCTION__, sPrefix);
 	}
 
+	/* Copy user static routes into the WAN policy table. */
+	{
+		char *routes, *p, *q, *dest, *gateway, *mask, *metric, *if_tmp;
+		char cidr[32], dev[16], name[8], if_key[32], nvram_var[16];
+		int br;
+
+		routes = strdup(nvram_safe_get("routes_static"));
+		if (routes) {
+			p = routes;
+			while ((q = strsep(&p, ">")) != NULL) {
+				if (vstrsep(q, "<", &dest, &gateway, &mask, &metric, &if_tmp) < 5)
+					continue;
+
+				dev[0] = '\0';
+				for (br = 0; br < BRIDGE_COUNT; ++br) {
+					snprintf(name, sizeof(name), (br == 0 ? "LAN" : "LAN%d"), br);
+					if (strcmp(if_tmp, name) == 0) {
+						strlcpy(dev, bridge_nvram_get(br, "ifname", nvram_var, sizeof(nvram_var)), sizeof(dev));
+						break;
+					}
+				}
+
+				if (!dev[0]) {
+					for (i = 1; i <= MWAN_MAX; ++i) {
+						snprintf(name, sizeof(name), (i == 1 ? "WAN" : "WAN%d"), i);
+						if (strcmp(if_tmp, name) == 0) {
+							snprintf(if_key, sizeof(if_key), (i == 1 ? "wan_iface" : "wan%d_iface"), i);
+							strlcpy(dev, nvram_safe_get(if_key), sizeof(dev));
+							break;
+						}
+						snprintf(name, sizeof(name), (i == 1 ? "MAN" : "MAN%d"), i);
+						if (strcmp(if_tmp, name) == 0) {
+							snprintf(if_key, sizeof(if_key), (i == 1 ? "wan_ifname" : "wan%d_ifname"), i);
+						 strlcpy(dev, nvram_safe_get(if_key), sizeof(dev));
+							break;
+						}
+					}
+				}
+
+				if (dev[0]) {
+					get_cidr(dest, mask, cidr, sizeof(cidr));
+					char metric_text[12];
+					snprintf(metric_text, sizeof(metric_text), "%d", atoi(metric) + 1);
+					if (gateway && strcmp(gateway, "0.0.0.0") != 0)
+						_eval((char *[]){ "ip", "route", "append", cidr, "via", gateway, "dev", dev, "metric", metric_text, "table", table, NULL }, NULL, 0, NULL);
+					else
+						_eval((char *[]){ "ip", "route", "append", cidr, "dev", dev, "metric", metric_text, "table", table, NULL }, NULL, 0, NULL);
+				}
+			}
+			free(routes);
+		}
+	}
+
 	logmsg(LOG_DEBUG, "*** %s OUT", __FUNCTION__);
 }
 
